@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
-import { getApplications, getDashboardStats } from "../api.js";
+import { currentUser, getApplications, getDashboardStats } from "../api.js";
 import { OPEN_STATUSES, formatDate, isGhosted, weekStartLabel } from "../format.js";
 import Alert from "../components/Alert.jsx";
 import Icon from "../components/Icon.jsx";
@@ -30,7 +30,9 @@ export default function Dashboard() {
     getApplications()
       .then(setApplications)
       .catch((err) => setError(`Couldn't load your applications: ${err.message}`));
-    getDashboardStats().then(setStats);
+    getDashboardStats()
+      .then(setStats)
+      .catch((err) => setError(`Couldn't load your stats: ${err.message}`));
   }, []);
 
   return (
@@ -38,7 +40,7 @@ export default function Dashboard() {
       <header className="page-header">
         <div>
           <h1>Dashboard</h1>
-          <p>Hi Alex, here's how your search is going.</p>
+          <p>Hi {currentUser()?.name.split(" ")[0]}, here's how your search is going.</p>
         </div>
         <Link to="/applications/new" className="btn btn-primary">
           <Icon name="plus" strokeWidth={2.2} />
@@ -63,14 +65,21 @@ export default function Dashboard() {
   );
 }
 
-// One card per dashboard query. Sample data for now (see api.js).
+// One card per query in database/queries.sql. GET /api/stats runs them for you.
 function Charts({ stats }) {
-  const mostInAWeek = Math.max(...stats.weekly.map((week) => week.applications));
-  const longestWait = Math.max(...stats.daysToReply.map((row) => row.avg_days_to_reply));
+  // The longest bar is the biggest value. At least 1, so a bar never divides by 0.
+  const mostInAWeek = Math.max(1, ...stats.weekly.map((week) => week.applications));
+  const longestWait = Math.max(1, ...stats.daysToReply.map((row) => row.avg_days_to_reply));
+
+  // When the weeks don't all fit, the week chart scrolls sideways. Start it at the right end, so the
+  // newest week (the one you just logged an application in) is on screen; older weeks are to the left.
+  const weekColumns = useRef(null);
+  useEffect(() => {
+    weekColumns.current.scrollLeft = weekColumns.current.scrollWidth;
+  }, [stats]);
 
   return (
     <>
-      <p className="note">The charts below use sample data until the stats API is built.</p>
       <div className="chart-grid">
         <section className="card">
           <h2>Response rate by source</h2>
@@ -88,12 +97,13 @@ function Charts({ stats }) {
               </div>
             ))}
           </div>
+          {stats.responseRate.length === 0 && <p className="note">No applications yet.</p>}
         </section>
 
         <section className="card">
           <h2>Applications per week</h2>
           <p className="card-text">Weeks you applied in, with a running total.</p>
-          <div className="columns">
+          <div className="columns" ref={weekColumns}>
             {stats.weekly.map((week) => (
               <div key={week.year_week} className="column">
                 <div className="column-plot">
@@ -105,6 +115,7 @@ function Charts({ stats }) {
               </div>
             ))}
           </div>
+          {stats.weekly.length === 0 && <p className="note">No applications yet.</p>}
         </section>
 
         <section className="card">
@@ -124,6 +135,7 @@ function Charts({ stats }) {
               </li>
             ))}
           </ol>
+          {stats.companyRank.length === 0 && <p className="note">No company with 2 or more applications yet.</p>}
         </section>
 
         <section className="card">
@@ -144,6 +156,7 @@ function Charts({ stats }) {
               </div>
             ))}
           </div>
+          {stats.daysToReply.length === 0 && <p className="note">No replies yet.</p>}
         </section>
 
         <section className="card">
@@ -162,13 +175,14 @@ function Charts({ stats }) {
               </li>
             ))}
           </ul>
+          {stats.ghosted.length === 0 && <p className="note">Nothing ghosted right now.</p>}
         </section>
 
         <section className="card">
           <h2>Possible reposts</h2>
           <p className="card-text">A newer posting with the same company and title as one you applied to.</p>
           {stats.reposts.map((row) => (
-            <div key={row.repost} className="callout">
+            <div key={`${row.applied_to}-${row.repost}`} className="callout">
               <span className="callout-icon">
                 <Icon name="repost" />
               </span>
@@ -181,6 +195,7 @@ function Charts({ stats }) {
               </div>
             </div>
           ))}
+          {stats.reposts.length === 0 && <p className="note">No possible reposts.</p>}
         </section>
       </div>
     </>

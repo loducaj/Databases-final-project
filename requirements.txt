@@ -1,4 +1,10 @@
-mysql-connector-python
-python-dotenv
-fastapi
-uvicorn
+# The exact versions the 137 tests passed with on Dec 7, 2026 (Python 3.12).
+mysql-connector-python==26.10.0
+python-dotenv==1.2.4
+fastapi==0.164.0
+uvicorn==0.54.0
+bcrypt==5.1.0
+pyjwt==2.15.1
+# For the tests (FastAPI's TestClient needs httpx2)
+pytest==9.2.0
+httpx2==2.17.0

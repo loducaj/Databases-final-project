@@ -1,5 +1,9 @@
-"""Rebuilds the jobtrail database from schema.sql and seed.sql, then creates the app's
-limited MySQL user. Uses the admin login from .env. WARNING: drops the database first."""
+"""Rebuilds the jobtrail database from schema.sql, seed.sql and demo_data.sql, then creates the
+app's limited MySQL user. Uses the admin login from .env. WARNING: drops the database first.
+
+    .venv\\Scripts\\python database\\setup.py              sample + demo data (20 applications): run it before a demo
+    .venv\\Scripts\\python database\\setup.py --seed-only  only seed.sql's 12 applications, the data that the
+                                                        hand-worked answers in queries.sql are for"""
 import os
 import sys
 
@@ -10,9 +14,13 @@ unset = [k for k in ("MYSQL_ADMIN_PASSWORD", "APP_DB_PASSWORD") if os.environ.ge
 if unset:
     sys.exit("Fill in " + " and ".join(unset) + " in .env first.")
 
+files = ["schema.sql", "seed.sql"]
+if "--seed-only" not in sys.argv:
+    files.append("demo_data.sql")
+
 conn = get_connection(admin=True, use_database=False)
 cur = conn.cursor()
-for filename in ("schema.sql", "seed.sql"):
+for filename in files:
     for _, _, statement in sql_blocks(filename):
         cur.execute(statement)
     conn.commit()

@@ -28,7 +28,9 @@ export default function LogApplication() {
   const [error, setError] = useState(null);
 
   useEffect(() => {
-    getPostings().then(setPostings);
+    getPostings()
+      .then(setPostings)
+      .catch((err) => setError(`Couldn't load postings: ${err.message}`));
   }, []);
 
   const update = (field) => (e) => setForm({ ...form, [field]: e.target.value });
@@ -56,14 +58,7 @@ export default function LogApplication() {
     }
     try {
       await logApplication(application);
-      navigate("/applications", {
-        state: {
-          message: {
-            kind: "info",
-            text: `Logged ${job}. Saving new applications isn't connected to the database yet, so it won't show in this list.`,
-          },
-        },
-      });
+      navigate("/applications", { state: { message: { kind: "success", text: `Logged ${job}.` } } });
     } catch (err) {
       setError(err.message);
     }
@@ -146,6 +141,7 @@ export default function LogApplication() {
                   Industry <span className="optional">(optional)</span>
                 </label>
                 <input id="industry" placeholder="Software, Healthcare…" value={form.industry} onChange={update("industry")} />
+                <span className="hint">Saved only for a new company.</span>
               </div>
               <div className="field">
                 <label htmlFor="title">Job title</label>

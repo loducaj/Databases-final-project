@@ -216,6 +216,13 @@ select {
   color: var(--muted);
 }
 
+/* The buttons on the right of a page header (Export PDF and Log application on Applications). */
+.header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
 /* Buttons and links that look like buttons */
 .btn {
   display: inline-flex;
@@ -230,6 +237,12 @@ select {
   font-weight: 600;
   text-decoration: none;
   cursor: pointer;
+}
+
+/* For example Export PDF while there's nothing listed to export. */
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .btn-primary {
@@ -421,11 +434,14 @@ select {
 .columns {
   display: flex;
   gap: 8px;
+  /* With a lot of weeks, scroll sideways instead of squeezing the labels into each other.
+     Dashboard.jsx starts it scrolled to the right end, so the newest week shows. */
+  overflow-x: auto;
 }
 
 .column {
   flex: 1;
-  min-width: 0;
+  min-width: 30px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -451,15 +467,18 @@ select {
   background: var(--accent);
 }
 
+/* Labels can wrap to two lines ("Sep" over "21") when the weeks are narrow. */
 .column-label {
   color: var(--text-2);
-  white-space: nowrap;
+  text-align: center;
+  line-height: 1.25;
 }
 
 .column-total {
   font-size: 11px;
   color: var(--muted);
-  white-space: nowrap;
+  text-align: center;
+  line-height: 1.25;
 }
 
 .stat-list {
@@ -602,6 +621,11 @@ select {
   border: 1px solid;
   border-radius: 10px;
   font-size: 14px;
+  /* Messages show at the top of the page, which can be off screen after a click further down (Save at the
+     bottom of a form, a status change low in the list), so a message stays pinned to the top of the window. */
+  position: sticky;
+  top: 16px;
+  z-index: 10;
 }
 
 .alert > svg {
@@ -681,6 +705,14 @@ select {
 
 .chip[aria-pressed="true"] .chip-count {
   background: #e0e7ff;
+}
+
+/* On Postings, between the job-type chips and "Not applied yet", which turns on and off by itself. */
+.chips-divider {
+  align-self: center;
+  width: 1px;
+  height: 24px;
+  background: var(--border);
 }
 
 .search {
@@ -1041,6 +1073,8 @@ select {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  /* Room for a pinned message above it when Edit scrolls to it. */
+  scroll-margin-top: 88px;
 }
 
 .side-form .card-text {

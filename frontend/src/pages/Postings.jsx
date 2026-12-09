@@ -1,11 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { addPosting, deletePosting, getPostings, updatePosting } from "../api.js";
 import { statusClass, typeClass } from "../format.js";
 import Alert from "../components/Alert.jsx";
 import Icon from "../components/Icon.jsx";
 
-const TYPES = ["All", "Internship", "Full-time"];
+const TYPES = ["Internship", "Full-time"];
 const EMPTY_FORM = { company: "", industry: "", title: "", job_type: "Internship", location: "", url: "" };
 
 const byCompanyThenTitle = (a, b) =>
@@ -15,15 +15,25 @@ export default function Postings() {
   const [postings, setPostings] = useState([]);
   const [type, setType] = useState("All");
   const [search, setSearch] = useState("");
+  const [notAppliedOnly, setNotAppliedOnly] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
   const [editingId, setEditingId] = useState(null);
   const [message, setMessage] = useState(null);
+  const formRef = useRef(null);
 
   useEffect(() => {
-    getPostings().then(setPostings);
+    getPostings()
+      .then(setPostings)
+      .catch((err) => setMessage({ kind: "error", text: `Couldn't load postings: ${err.message}` }));
   }, []);
 
   const update = (field) => (e) => setForm({ ...form, [field]: e.target.value });
+
+  // "All" shows every posting: it's lit only when no other filter is on, and clicking it turns them all off.
+  function showAll() {
+    setType("All");
+    setNotAppliedOnly(false);
+  }
 
   function startEdit(posting) {
     setEditingId(posting.posting_id);
@@ -35,6 +45,10 @@ export default function Postings() {
       location: posting.location ?? "",
       url: posting.url ?? "",
     });
+    // On a long list the form can be off screen (above the list, or below it on a narrow window):
+    // scroll its top into view and put the cursor in it, so it's clear the Edit click worked.
+    formRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
+    formRef.current.querySelector("input").focus({ preventScroll: true });
   }
 
   function stopEdit() {
@@ -45,16 +59,21 @@ export default function Postings() {
   async function save(e) {
     e.preventDefault();
     const fields = { ...form, company: form.company.trim(), title: form.title.trim() };
-    if (editingId) {
-      const saved = await updatePosting(editingId, fields);
-      setPostings((rows) => rows.map((p) => (p.posting_id === editingId ? saved : p)));
-      setMessage({ kind: "success", text: `Saved changes to ${saved.title} at ${saved.company}.` });
-    } else {
-      const saved = await addPosting(fields);
-      setPostings((rows) => [...rows, saved]);
-      setMessage({ kind: "success", text: `Added ${saved.title} at ${saved.company}.` });
+    try {
+      if (editingId) {
+        const saved = await updatePosting(editingId, fields);
+        setPostings((rows) => rows.map((p) => (p.posting_id === editingId ? saved : p)));
+        setMessage({ kind: "success", text: `Saved changes to ${saved.title} at ${saved.company}.` });
+      } else {
+        const saved = await addPosting(fields);
+        setPostings((rows) => [...rows, saved]);
+        setMessage({ kind: "success", text: `Added ${saved.title} at ${saved.company}.` });
+      }
+      stopEdit();
+    } catch (err) {
+      // The form keeps what was typed, so it can be fixed and saved again.
+      setMessage({ kind: "error", text: err.message });
     }
-    stopEdit();
   }
 
   async function remove(posting) {
@@ -69,7 +88,10 @@ export default function Postings() {
   }
 
   const term = search.trim().toLowerCase();
-  const visible = postings
+  // The postings you haven't applied to: the ones with an Apply button. (After a withdrawal you can't apply
+  // again, because of Rule 1, so a Withdrawn one counts as applied.)
+  const notApplied = postings.filter((p) => !p.my_status);
+  const visible = (notAppliedOnly ? notApplied : postings)
     .filter((p) => type === "All" || p.job_type === type)
     .filter((p) => `${p.company} ${p.title}`.toLowerCase().includes(term))
     .sort(byCompanyThenTitle);
@@ -78,9 +100,7 @@ export default function Postings() {
     <div className="page">
       <header className="page-header">
         <div>
-          <h1>
-            Postings <span className="badge badge-sample">Sample data</span>
-          </h1>
+          <h1>Postings</h1>
           <p>The shared job list. Everyone sees these, and you can edit or delete the ones you added.</p>
         </div>
       </header>
@@ -95,11 +115,25 @@ export default function Postings() {
         <div className="split-main">
           <div className="toolbar">
             <div className="chips">
+              <button type="button" className="chip" aria-pressed={type === "All" && !notAppliedOnly} onClick={showAll}>
+                All
+              </button>
               {TYPES.map((t) => (
                 <button key={t} type="button" className="chip" aria-pressed={type === t} onClick={() => setType(t)}>
                   {t}
                 </button>
               ))}
+              {/* Its own on/off filter, so it works together with Internship or Full-time and the search. */}
+              <span className="chips-divider" aria-hidden="true" />
+              <button
+                type="button"
+                className="chip"
+                aria-pressed={notAppliedOnly}
+                onClick={() => setNotAppliedOnly(!notAppliedOnly)}
+              >
+                Not applied yet
+                <span className="chip-count">{notApplied.length}</span>
+              </button>
             </div>
             <div className="search">
               <label htmlFor="posting-search" className="visually-hidden">
@@ -171,12 +205,16 @@ export default function Postings() {
                   </li>
                 ))}
               </ul>
-              {visible.length === 0 && <p className="empty">No postings match.</p>}
+              {visible.length === 0 && (
+                <p className="empty">
+                  {notAppliedOnly && notApplied.length === 0 ? "You've applied to every posting." : "No postings match."}
+                </p>
+              )}
             </div>
           </div>
         </div>
 
-        <form className="card side-form" onSubmit={save}>
+        <form className="card side-form" onSubmit={save} ref={formRef}>
           <div>
             <h2>{editingId ? "Edit posting" : "Add a posting"}</h2>
             <p className="card-text">
@@ -193,6 +231,7 @@ export default function Postings() {
               Industry <span className="optional">(optional)</span>
             </label>
             <input id="new-industry" placeholder="Software, Healthcare…" value={form.industry} onChange={update("industry")} />
+            <span className="hint">Saved only for a new company. A company already in the list keeps its own.</span>
           </div>
           <div className="field">
             <label htmlFor="new-title">Job title</label>

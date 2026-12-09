@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router";
-import { deleteApplication, getApplications, updateStatus } from "../api.js";
+import { currentUser, deleteApplication, getApplications, updateStatus } from "../api.js";
 import { OPEN_STATUSES, STATUSES, formatDate, isGhosted, statusClass } from "../format.js";
 import Alert from "../components/Alert.jsx";
 import Icon from "../components/Icon.jsx";
@@ -45,12 +45,31 @@ export default function Applications() {
   }
 
   async function remove(app) {
-    await deleteApplication(app.application_id);
-    setApplications((rows) => rows.filter((row) => row.application_id !== app.application_id));
-    setMessage({
-      kind: "info",
-      text: `Removed ${app.title} at ${app.company} from this list. Deleting from the database isn't connected yet.`,
-    });
+    setMessage(null);
+    try {
+      await deleteApplication(app.application_id);
+      // Only taken off the list once the database has deleted it.
+      setApplications((rows) => rows.filter((row) => row.application_id !== app.application_id));
+      setMessage({ kind: "success", text: `Deleted ${app.title} at ${app.company}.` });
+    } catch (err) {
+      setMessage({ kind: "error", text: err.message });
+    }
+  }
+
+  // Saves the applications listed on screen (after the filter and search) as a PDF.
+  // The PDF code is loaded only now, on the first click (see exportPdf.js).
+  async function exportPdf() {
+    try {
+      const { exportApplicationsPdf } = await import("../exportPdf.js");
+      const shown = [filter !== "all" && FILTERS.find((f) => f.key === filter).label, term && `search "${search.trim()}"`];
+      exportApplicationsPdf(visible, {
+        name: currentUser()?.name,
+        total: all.length,
+        shown: shown.filter(Boolean).join(", "),
+      });
+    } catch (err) {
+      setMessage({ kind: "error", text: `Couldn't make the PDF: ${err.message}` });
+    }
   }
 
   const all = applications ?? [];
@@ -70,10 +89,22 @@ export default function Applications() {
             {counts.all} applications · {counts.open} still open
           </p>
         </div>
-        <Link to="/applications/new" className="btn btn-primary">
-          <Icon name="plus" strokeWidth={2.2} />
-          Log application
-        </Link>
+        <div className="header-actions">
+          <button
+            type="button"
+            className="btn btn-secondary"
+            title="Save the applications listed below as a PDF"
+            disabled={visible.length === 0}
+            onClick={exportPdf}
+          >
+            <Icon name="download" />
+            Export PDF
+          </button>
+          <Link to="/applications/new" className="btn btn-primary">
+            <Icon name="plus" strokeWidth={2.2} />
+            Log application
+          </Link>
+        </div>
       </header>
 
       <div className="toolbar">

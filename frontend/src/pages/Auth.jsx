@@ -1,5 +1,7 @@
-import { Link, useNavigate } from "react-router";
-import { logIn, signUp } from "../api.js";
+import { useState } from "react";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
+import { currentUser, logIn, signUp } from "../api.js";
+import Alert from "../components/Alert.jsx";
 import Icon from "../components/Icon.jsx";
 
 const FEATURES = [
@@ -41,15 +43,33 @@ function AuthLayout({ heading, text, children }) {
   );
 }
 
-// Front end only for now: both forms go straight to the dashboard.
+// Both forms send what was typed to the API. If it says yes, you're logged in and go to the dashboard;
+// if it says no (wrong password, email already used...), its message shows above the form.
 export function Login() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  // api.js sends you here with ?expired=1 when the API stops accepting your login.
+  const [message, setMessage] = useState(
+    searchParams.get("expired") ? { kind: "info", text: "Your login expired. Log in again." } : null,
+  );
+  const [busy, setBusy] = useState(false);
+
+  if (currentUser()) {
+    return <Navigate to="/" replace />; // already logged in
+  }
 
   async function submit(e) {
     e.preventDefault();
     const data = new FormData(e.currentTarget);
-    await logIn(data.get("email"), data.get("password"));
-    navigate("/");
+    setBusy(true);
+    setMessage(null);
+    try {
+      await logIn(data.get("email"), data.get("password"));
+      navigate("/");
+    } catch (err) {
+      setMessage({ kind: "error", text: err.message });
+      setBusy(false);
+    }
   }
 
   return (
@@ -62,6 +82,11 @@ export function Login() {
           <h1>Log in</h1>
           <p className="lede">Welcome back. Log in to see your applications.</p>
         </div>
+        {message && (
+          <Alert kind={message.kind} onClose={() => setMessage(null)}>
+            {message.text}
+          </Alert>
+        )}
         <div className="field">
           <label htmlFor="email">Email</label>
           <input id="email" name="email" type="email" autoComplete="email" placeholder="you@school.edu" required />
@@ -70,8 +95,8 @@ export function Login() {
           <label htmlFor="password">Password</label>
           <input id="password" name="password" type="password" autoComplete="current-password" required />
         </div>
-        <button type="submit" className="btn btn-primary">
-          Log in
+        <button type="submit" className="btn btn-primary" disabled={busy}>
+          {busy ? "Logging in…" : "Log in"}
         </button>
         <p className="auth-switch">
           New to JobTrail? <Link to="/signup">Create an account</Link>
@@ -83,12 +108,25 @@ export function Login() {
 
 export function SignUp() {
   const navigate = useNavigate();
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+
+  if (currentUser()) {
+    return <Navigate to="/" replace />; // already logged in
+  }
 
   async function submit(e) {
     e.preventDefault();
     const data = new FormData(e.currentTarget);
-    await signUp(data.get("name"), data.get("email"), data.get("password"));
-    navigate("/");
+    setBusy(true);
+    setError(null);
+    try {
+      await signUp(data.get("name"), data.get("email"), data.get("password"));
+      navigate("/");
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
   }
 
   return (
@@ -98,6 +136,11 @@ export function SignUp() {
           <h1>Create your account</h1>
           <p className="lede">It takes a minute. Your applications are only visible to you.</p>
         </div>
+        {error && (
+          <Alert kind="error" onClose={() => setError(null)}>
+            {error}
+          </Alert>
+        )}
         <div className="field">
           <label htmlFor="name">Name</label>
           <input id="name" name="name" autoComplete="name" placeholder="Your name" required />
@@ -111,8 +154,8 @@ export function SignUp() {
           <input id="password" name="password" type="password" autoComplete="new-password" minLength={8} required />
           <span className="hint">At least 8 characters.</span>
         </div>
-        <button type="submit" className="btn btn-primary">
-          Create account
+        <button type="submit" className="btn btn-primary" disabled={busy}>
+          {busy ? "Creating your account…" : "Create account"}
         </button>
         <p className="auth-switch">
           Already have an account? <Link to="/login">Log in</Link>

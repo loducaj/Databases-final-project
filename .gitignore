@@ -14,3 +14,6 @@ dist/
 Thumbs.db
 .DS_Store
 .vscode/
+
+# Instructor's assignment text from Canvas: keep out of the public repo
+docs/assignment/

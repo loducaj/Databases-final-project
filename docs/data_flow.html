@@ -1,0 +1,184 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<!--
+  JobTrail data flow: how a request moves from the browser to MySQL and back.
+  data_flow.png is this page rendered in headless Chrome, the same way as erd.png:
+    "C:\Program Files\Google\Chrome\Application\chrome.exe" --headless=new --disable-gpu --hide-scrollbars
+      --force-device-scale-factor=3 --window-size=1120,574 --screenshot=data_flow.png file:///C:/jobtrail/docs/data_flow.html
+  Colors and font match erd.html. The script at the bottom draws the arrows where the boxes end up.
+-->
+<style>
+html, body { margin: 0; padding: 0; background: #fff; }
+body { width: 1120px; height: 574px; position: relative; overflow: hidden;
+       font: 13px/1.35 "Segoe UI", Arial, sans-serif; color: #111; }
+code { font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px; }
+
+/* The three programs, drawn like the tables in the ERD: a blue header over a white box. */
+.card { position: absolute; top: 14px; height: 464px; box-sizing: border-box;
+        border: 1.2px solid #0F4761; background: #fff; }
+.hdr { background: #0F4761; color: #fff; font-weight: 600; font-size: 14.5px; text-align: center; padding: 4px 0 5px; }
+.where { color: #4B5563; font-size: 11.5px; text-align: center; padding: 3px 6px 4px; border-bottom: 1px solid #C9D3DC; }
+.body { padding: 9px 11px 0; }
+.item { margin-bottom: 10px; }
+.item b { color: #0F4761; }
+
+/* The API's steps, in the order they run. */
+.step { display: grid; grid-template-columns: 20px 1fr auto; column-gap: 8px; margin-bottom: 9px; align-items: start; }
+.num { width: 20px; height: 20px; border-radius: 50%; background: #0F4761; color: #fff;
+       font-size: 11.5px; font-weight: 700; text-align: center; line-height: 20px; }
+.step b { color: #0F4761; }
+.codes { white-space: nowrap; }
+.err { display: inline-block; color: #9B1C1C; border: 1px solid #9B1C1C; border-radius: 3px;
+       font-size: 10.5px; font-weight: 700; padding: 0 3px; margin-left: 3px; line-height: 15px; }
+.txn { margin: -2px 0 9px 28px; border: 1.2px dashed #0F4761; border-radius: 4px; padding: 6px 8px 0; background: #F6F8FA; }
+.txn .step { grid-template-columns: 1fr auto; margin-bottom: 6px; }
+.note { margin-top: 2px; padding: 5px 8px; background: #F6F8FA; border: 1px solid #C9D3DC; border-radius: 4px; font-size: 12px; }
+
+/* Arrow labels sit in the gaps between the boxes. */
+.label { position: absolute; font-size: 12px; line-height: 1.3; text-align: center; }
+.label .what { font-weight: 600; color: #333; }
+.label .eg { color: #4B5563; font-size: 11px; }
+
+/* The key along the bottom, like the ERD's key. */
+.key { position: absolute; top: 492px; height: 68px; box-sizing: border-box; padding: 6px 10px;
+       background: #F6F8FA; border: 1px solid #C9D3DC; border-radius: 4px; font-size: 12px; }
+.key .title { font-weight: 700; color: #0F4761; font-size: 11px; letter-spacing: 0.3px; margin-bottom: 3px; }
+.key .row { margin-bottom: 4px; white-space: nowrap; }
+.key .err { margin: 0 3px 0 0; }
+.key .gap { display: inline-block; width: 14px; }
+
+svg#arrows { position: absolute; left: 0; top: 0; pointer-events: none; }
+</style>
+</head>
+<body>
+
+<div class="card" id="browser" style="left: 14px; width: 236px;">
+  <div class="hdr">Browser: React app</div>
+  <div class="where"><code>frontend/</code> · Vite, localhost:5173</div>
+  <div class="body">
+    <div class="item"><b>Pages:</b> Dashboard, Applications, Log application, Postings, Log in, Sign up</div>
+    <div class="item"><b><code>api.js</code></b> sends JSON with the login token:<br>
+      <code>Authorization: Bearer &lt;token&gt;</code></div>
+    <div class="item">Keeps the token in localStorage. A <span class="err">401</span> logs you out.</div>
+    <div class="item">Shows an error answer as a sentence, like “Company can't be blank.”</div>
+    <div class="item"><b>Export PDF</b> runs here (jsPDF), with no API call.</div>
+  </div>
+</div>
+
+<div class="card" id="api" style="left: 380px; width: 360px;">
+  <div class="hdr">API: FastAPI</div>
+  <div class="where"><code>backend/main.py</code> · uvicorn, localhost:8000</div>
+  <div class="body">
+    <div class="step" id="s1"><div class="num">1</div>
+      <div><b>Token:</b> <code>current_user_id</code> checks the JWT's signature and expiry, and gets your user id</div>
+      <div class="codes"><span class="err">401</span></div></div>
+    <div class="step"><div class="num">2</div>
+      <div><b>Input:</b> Pydantic checks types, lengths and allowed values</div>
+      <div class="codes"><span class="err">422</span></div></div>
+    <div class="step"><div class="num">3</div>
+      <div><b><code>transaction()</code>:</b> all or nothing</div><div></div></div>
+    <div class="txn" id="txn">
+      <div class="step"><div>SQL with <code>%s</code> parameters. Applications are filtered by your user id (Rule 4)</div>
+        <div class="codes"><span class="err">404</span></div></div>
+      <div class="step"><div><code>/api/stats</code> runs the 6 dashboard queries in <code>database/queries.sql</code> for your user id</div>
+        <div></div></div>
+      <div class="step"><div><code>LEGAL_MOVES</code> (Rule 2), and only the person who added a posting can change it</div>
+        <div class="codes"><span class="err">409</span><span class="err">403</span></div></div>
+      <div class="step"><div>Commit, or roll back if any step fails</div><div></div></div>
+    </div>
+    <div class="step" id="s4"><div class="num">4</div>
+      <div><b>Answer:</b> rows as JSON. A MySQL refusal becomes a plain message</div>
+      <div class="codes"><span class="err">409</span></div></div>
+    <div class="note">Sign up and Log in skip step 1: bcrypt hashes or checks the password, and the
+      answer is a new 8-hour token.</div>
+  </div>
+</div>
+
+<div class="card" id="mysql" style="left: 870px; width: 236px;">
+  <div class="hdr">Database: MySQL 8.0</div>
+  <div class="where"><code>jobtrail</code> · <code>database/schema.sql</code></div>
+  <div class="body">
+    <div class="item"><b>4 tables:</b> app_user, company, job_posting, application</div>
+    <div class="item"><b>Rule 1:</b> <code>UNIQUE (user_id, posting_id)</code></div>
+    <div class="item"><b>Rule 3:</b> <code>CHECK (responded_on &gt;= applied_on)</code></div>
+    <div class="item"><b>status:</b> a CHECK allows only the 8 statuses</div>
+    <div class="item"><b>Deletes:</b> foreign keys with RESTRICT, CASCADE and SET NULL</div>
+    <div class="item"><b>App login</b> <code>jobtrail_app</code> can only SELECT, INSERT, UPDATE and DELETE</div>
+  </div>
+</div>
+
+<!-- Arrow labels; the script places them. -->
+<div class="label" id="l-req"><div class="what">Request</div><div class="eg">JSON + login token</div></div>
+<div class="label" id="l-vite"><div class="eg">Vite forwards <code>/api</code> to port 8000</div></div>
+<div class="label" id="l-ans"><div class="what">Answer</div><div class="eg">JSON rows, or an error code and a message</div></div>
+<div class="label" id="l-sql"><div class="what">SQL</div><div class="eg"><code>%s</code> parameters, sent as <code>jobtrail_app</code></div></div>
+<div class="label" id="l-rows"><div class="what">Rows, or an error</div><div class="eg">like 1062, a duplicate</div></div>
+
+<div class="key" style="left: 14px; width: 726px;">
+  <div class="title">ERROR ANSWERS</div>
+  <div class="row"><span class="err">401</span>not logged in, or the token is bad or expired<span class="gap"></span>
+    <span class="err">403</span>not yours to change<span class="gap"></span>
+    <span class="err">404</span>not found, or not yours</div>
+  <div class="row"><span class="err">409</span>breaks a rule: an illegal status move, applying twice, deleting a posting someone applied to<span class="gap"></span>
+    <span class="err">422</span>bad input</div>
+</div>
+<div class="key" style="left: 754px; width: 352px;">
+  <div class="title">SECRETS</div>
+  <div class="row"><code>.env</code> holds the MySQL passwords and <code>TOKEN_SECRET</code>.</div>
+  <div class="row">It's git-ignored. The code reads it, so no secret is in the repo.</div>
+</div>
+
+<svg id="arrows" xmlns="http://www.w3.org/2000/svg" width="1120" height="574"></svg>
+
+<script>
+(() => {
+const NS = "http://www.w3.org/2000/svg";
+const svg = document.getElementById("arrows");
+const INK = "#333333";
+const box = id => document.getElementById(id).getBoundingClientRect();
+
+function el(tag, attrs) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  svg.appendChild(e);
+  return e;
+}
+// A straight arrow from x1 to x2 at height y, with a filled head at x2.
+function arrow(x1, x2, y) {
+  const dir = Math.sign(x2 - x1), head = 9;
+  el("line", { x1, y1: y, x2: x2 - dir * head, y2: y, stroke: INK, "stroke-width": 1.4 });
+  el("polygon", { points: `${x2},${y} ${x2 - dir * head},${y - 4.5} ${x2 - dir * head},${y + 4.5}`, fill: INK });
+}
+// Center a label in the gap between two boxes, above (up = true) or below an arrow at height y.
+function label(id, left, right, y, up) {
+  const l = document.getElementById(id), pad = 6;
+  l.style.left = `${left + pad}px`;
+  l.style.width = `${right - left - 2 * pad}px`;
+  const h = l.getBoundingClientRect().height;
+  l.style.top = `${up ? y - h - 5 : y + 5}px`;
+}
+
+const B = box("browser"), A = box("api"), M = box("mysql");
+const gap = 2;
+
+// Browser <-> API: the request goes in at step 1, the answer comes back from step 4.
+const yReq = box("s1").top + 10, yAns = box("s4").top + 10;
+arrow(B.right + gap, A.left - gap, yReq);
+arrow(A.left - gap, B.right + gap, yAns);
+label("l-req", B.right, A.left, yReq, true);
+label("l-vite", B.right, A.left, yReq, false);
+label("l-ans", B.right, A.left, yAns, false);
+
+// API <-> MySQL: the transaction's SQL goes out, and rows (or an error) come back.
+const T = box("txn");
+const ySql = T.top + 14, yRows = T.bottom - 14;
+arrow(A.right + gap, M.left - gap, ySql);
+arrow(M.left - gap, A.right + gap, yRows);
+label("l-sql", A.right, M.left, ySql, true);
+label("l-rows", A.right, M.left, yRows, false);
+})();
+</script>
+</body>
+</html>

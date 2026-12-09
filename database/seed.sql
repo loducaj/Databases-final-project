@@ -2,10 +2,10 @@
 -- the hand-worked answers are in queries.sql. Run after schema.sql.
 USE jobtrail;
 
--- password_hash is a placeholder until the back end hashes real passwords (Week 12).
+-- Demo logins: both passwords are jobtrail-demo, saved only as bcrypt hashes (bcrypt.hashpw, cost 12).
 INSERT INTO app_user (user_id, email, password_hash, name) VALUES
-    (1, 'alex@example.com', 'placeholder-hash', 'Alex Demo'),
-    (2, 'sam@example.com',  'placeholder-hash', 'Sam Demo');
+    (1, 'alex@example.com', '$2b$12$AsmukHdUwywjQQ.062XJB.CS8d32QlM09mjrp1j.66TlgbxtPSsQ6', 'Alex Demo'),
+    (2, 'sam@example.com',  '$2b$12$0Yxs6aRASpj1FyBe2GfIkOdPAjDegoMos/9mDLp2A2MRiHLKlzny6', 'Sam Demo');
 
 INSERT INTO company (company_id, name, industry) VALUES
     (1, 'Acme Robotics',       'Manufacturing'),

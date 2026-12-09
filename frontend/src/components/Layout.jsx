@@ -1,4 +1,5 @@
-import { NavLink, Outlet } from "react-router";
+import { NavLink, Navigate, Outlet, useNavigate } from "react-router";
+import { currentUser, logOut } from "../api.js";
 import Icon from "./Icon.jsx";
 
 const LINKS = [
@@ -7,8 +8,32 @@ const LINKS = [
   { to: "/postings", label: "Postings", icon: "list" },
 ];
 
-// The sidebar around every signed-in page. <Outlet /> is where the current page renders.
+// "Alex Demo" -> "AD"
+const initials = (name) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) => word[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+
+// The sidebar around every logged-in page. <Outlet /> is where the current page renders.
 export default function Layout() {
+  const navigate = useNavigate();
+  const user = currentUser();
+
+  // These pages need a login, so a logged-out visitor goes to the login page instead.
+  // That's only for convenience: the API checks the token on every call, which is what protects the data.
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+
+  function handleLogOut() {
+    logOut();
+    navigate("/login");
+  }
+
   return (
     <div className="layout">
       <nav className="sidebar" aria-label="Main">
@@ -29,16 +54,17 @@ export default function Layout() {
           ))}
         </div>
 
-        {/* Until login exists, the app always acts as user 1 (Alex in the seed data). */}
         <div className="user">
-          <span className="avatar" aria-hidden="true">AD</span>
+          <span className="avatar" aria-hidden="true">
+            {initials(user.name)}
+          </span>
           <div className="user-text">
-            <div className="user-name">Alex Demo</div>
-            <div className="user-email">alex@example.com</div>
+            <div className="user-name">{user.name}</div>
+            <div className="user-email">{user.email}</div>
           </div>
-          <NavLink to="/login" className="icon-button" aria-label="Log out">
+          <button type="button" className="icon-button" aria-label="Log out" onClick={handleLogOut}>
             <Icon name="logout" />
-          </NavLink>
+          </button>
         </div>
       </nav>
 

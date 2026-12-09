@@ -1,0 +1,107 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<!--
+  JobTrail ERD: the 4 tables in database/schema.sql, with their keys and relationships.
+  erd.png is this page rendered in headless Chrome:
+    "C:\Program Files\Google\Chrome\Application\chrome.exe" --headless=new --disable-gpu --hide-scrollbars
+      --force-device-scale-factor=3 --window-size=558,322 --screenshot=erd.png file:///C:/jobtrail/docs/erd.html
+-->
+<style>
+html, body { margin: 0; padding: 0; background: #fff; }
+svg { display: block; font-family: "Segoe UI", Arial, sans-serif; }
+</style>
+</head>
+<body>
+<svg id="erd" xmlns="http://www.w3.org/2000/svg" width="558" height="322" viewBox="0 0 558 322"></svg>
+<script>
+(() => {
+const NS = "http://www.w3.org/2000/svg";
+const svg = document.getElementById("erd");
+const W = 142, HDR = 22, ROW = 16, PAD = 6, GUT = 40;
+const BLUE = "#0F4761", INK = "#333333", RULE = "#C9D3DC";
+const X = [14, 208, 402];
+
+const T = {
+  app_user: { x: X[1], y: 14, cols: [["PK", "user_id"], ["UQ", "email"], ["", "password_hash"], ["", "name"]] },
+  company: { x: X[0], y: 168, cols: [["PK", "company_id"], ["UQ", "name"], ["", "industry"]] },
+  job_posting: { x: X[1], y: 168, cols: [["PK", "posting_id"], ["FK", "company_id"], ["", "title"], ["", "job_type"], ["", "location"], ["", "url"], ["FK", "created_by"]] },
+  application: { x: X[2], y: 168, cols: [["PK", "application_id"], ["FK U1", "user_id"], ["FK U1", "posting_id"], ["", "applied_on"], ["", "applied_via"], ["", "status"], ["", "responded_on"]] }
+};
+
+function el(tag, attrs) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  svg.appendChild(e);
+  return e;
+}
+function txt(x, y, s, attrs) { const t = el("text", Object.assign({ x, y }, attrs)); t.textContent = s; return t; }
+
+const rowY = (t, i) => T[t].y + HDR + 3 + i * ROW + ROW / 2;
+const right = t => T[t].x + W, left = t => T[t].x;
+const top = t => T[t].y, bottom = t => T[t].y + T[t].h, midX = t => T[t].x + W / 2;
+
+for (const name in T) {
+  const t = T[name];
+  t.h = HDR + t.cols.length * ROW + PAD;
+  el("rect", { x: t.x, y: t.y, width: W, height: t.h, fill: "#fff", stroke: BLUE, "stroke-width": 1.2 });
+  el("rect", { x: t.x, y: t.y, width: W, height: HDR, fill: BLUE });
+  txt(t.x + W / 2, t.y + 15.5, name, { "text-anchor": "middle", fill: "#fff", "font-size": 12.5, "font-weight": 600 });
+  el("line", { x1: t.x + GUT - 5, y1: t.y + HDR, x2: t.x + GUT - 5, y2: t.y + t.h, stroke: RULE, "stroke-width": 1 });
+  t.cols.forEach(([k, c], i) => {
+    const by = t.y + HDR + 3 + i * ROW + 12;
+    if (k) txt(t.x + 5, by - 1, k, { fill: BLUE, "font-size": 8.5, "font-weight": 700 });
+    txt(t.x + GUT, by, c, { fill: "#111", "font-size": 12, "font-weight": k.startsWith("PK") ? 700 : 400 });
+  });
+}
+
+// E = point on the box edge, d = unit vector pointing into the box
+function marker(E, d, type) {
+  const p = [-d[1], d[0]];
+  const at = (s, q = 0) => [E[0] - d[0] * s + p[0] * q, E[1] - d[1] * s + p[1] * q];
+  const ln = (a, b) => el("line", { x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: INK, "stroke-width": 1.2 });
+  const circ = c => el("circle", { cx: c[0], cy: c[1], r: 3.5, fill: "#fff", stroke: INK, "stroke-width": 1.2 });
+  if (type === "one") { ln(at(6, -5), at(6, 5)); ln(at(10, -5), at(10, 5)); }
+  if (type === "zeroOne") { ln(at(7, -5), at(7, 5)); circ(at(14)); }
+  if (type === "many") { ln(at(11), at(0, -6)); ln(at(11), at(0, 6)); circ(at(16)); }
+}
+function edge(pts, startType, endType) {
+  el("polyline", { points: pts.map(p => p.join(",")).join(" "), fill: "none", stroke: INK, "stroke-width": 1.2 });
+  const unit = (a, b) => { const dx = a[0] - b[0], dy = a[1] - b[1], L = Math.hypot(dx, dy); return [dx / L, dy / L]; };
+  const n = pts.length;
+  marker(pts[0], unit(pts[0], pts[1]), startType);
+  marker(pts[n - 1], unit(pts[n - 1], pts[n - 2]), endType);
+}
+
+// company 1 --< job_posting (company_id)
+const yCo = rowY("job_posting", 1);
+edge([[right("company"), yCo], [left("job_posting"), yCo]], "one", "many");
+// app_user 0..1 --< job_posting (created_by, ON DELETE SET NULL)
+edge([[midX("app_user"), bottom("app_user")], [midX("job_posting"), top("job_posting")]], "zeroOne", "many");
+// app_user 1 --< application (user_id)
+const yU = rowY("app_user", 0), yA1 = rowY("application", 1), xk = right("app_user") + 18;
+edge([[right("app_user"), yU], [xk, yU], [xk, yA1], [left("application"), yA1]], "one", "many");
+// job_posting 1 --< application (posting_id)
+const yA2 = rowY("application", 2);
+edge([[right("job_posting"), yA2], [left("application"), yA2]], "one", "many");
+
+// key
+const K = { x: X[0], y: 14, w: W, h: 130 };
+el("rect", { x: K.x, y: K.y, width: K.w, height: K.h, fill: "#F6F8FA", stroke: RULE, "stroke-width": 1, rx: 4 });
+txt(K.x + 8, K.y + 16, "Key", { "font-size": 11, "font-weight": 700, fill: BLUE });
+[["one", "exactly one"], ["zeroOne", "zero or one"], ["many", "zero or many"]].forEach(([type, label], i) => {
+  const y = K.y + 32 + i * 16, ex = K.x + 40;
+  el("line", { x1: K.x + 10, y1: y, x2: ex, y2: y, stroke: INK, "stroke-width": 1.2 });
+  marker([ex, y], [1, 0], type);
+  txt(ex + 8, y + 4, label, { "font-size": 10.5, fill: "#111" });
+});
+[["PK", "primary key"], ["FK", "foreign key"], ["UQ", "unique"], ["U1", "unique together"]].forEach(([k, label], i) => {
+  const y = K.y + 84 + i * 12.5;
+  txt(K.x + 10, y, k, { fill: BLUE, "font-size": 8.5, "font-weight": 700 });
+  txt(K.x + 34, y, label, { "font-size": 10, fill: "#111" });
+});
+})();
+</script>
+</body>
+</html>
